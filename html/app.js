@@ -2465,6 +2465,7 @@ var CONF_CMDS = [
     /^qos\s+dscp\s+(\d|[1-5]\d|6[0-3])\s+[0-7]$/,
     /^qos\s+queue\s+[1-9]\s+[0-7]\s+(sp|[1-9]\d?|1[01]\d|12[0-7])$/,
     /^qos\s+(max|min)\s+[1-9]\s+[0-7]\s+(off|(?=[0-9a-fA-F]{2,6}$)0*[1-9a-fA-F][0-9a-fA-F]+)$/,
+    /^qos\s+sched\s+[1-9]\s+(wfq|wrr)$/,
 ];
 
 function isConfCmd(line) {
@@ -5118,7 +5119,7 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
-    /^qos\s+pcp\s+[0-7]\b/, /^qos\s+dscp\s+\d{1,2}\b/, /^qos\s+queue\s+[1-9]\s+[0-7]\b/,
+    /^qos\s+pcp\s+[0-7]\b/, /^qos\s+dscp\s+\d{1,2}\b/, /^qos\s+queue\s+[1-9]\s+[0-7]\b/, /^qos\s+sched\s+[1-9]\b/,
 ];
 var CONF_TOGGLE = [/^(qos)\s+(on|off)$/, /^(qos\s+dscp)\s+(on|off)$/, /^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
