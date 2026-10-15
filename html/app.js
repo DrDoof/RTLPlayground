@@ -2464,6 +2464,7 @@ var CONF_CMDS = [
     /^qos\s+pcp\s+[0-7]\s+[0-7]$/,
     /^qos\s+dscp\s+(\d|[1-5]\d|6[0-3])\s+[0-7]$/,
     /^qos\s+queue\s+[1-9]\s+[0-7]\s+(sp|[1-9]\d?|1[01]\d|12[0-7])$/,
+    /^qos\s+(max|min)\s+[1-9]\s+[0-7]\s+(off|(?=[0-9a-fA-F]{2,6}$)0*[1-9a-fA-F][0-9a-fA-F]+)$/,
 ];
 
 function isConfCmd(line) {
@@ -5211,6 +5212,11 @@ function mergeConf(base, texts) {
                 else if (m[3] === "drop" || m[3] === "fc") drop(new RegExp(pre + "(drop|fc)$"));
                 else drop(new RegExp(pre + "(off|[0-9a-f]+)$"));
                 conf.push(line);
+                return;
+            }
+            if ((m = line.match(/^qos (max|min) (\d{1,2}) ([0-7]) (\S+)$/))) {
+                drop(new RegExp("^qos " + m[1] + " " + m[2] + " " + m[3] + " "));
+                if (m[4] !== "off") conf.push(line);
                 return;
             }
             for (var i = 0; i < CONF_TOGGLE.length; i++) {
