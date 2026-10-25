@@ -1745,7 +1745,7 @@ void main(void)
 	set_sys_led_state(SYS_LED_SLOW);
 
 	rtl837x_init();
-	delay(1000);
+	delay(SYS_TICK_HZ * 3 / 2);
 
 	check_and_flash_update_image();
 
