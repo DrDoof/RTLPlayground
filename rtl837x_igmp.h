@@ -15,7 +15,10 @@
 #define IGMP_V3_TO_EXCLUDE	4
 #define IGMP_V3_ALLOW_NEW	5
 
+extern __xdata uint16_t igmp_age;
+
 void igmp_setup(void) __banked;
+void igmp_second(void) __banked;
 void igmp_enable(void) __banked;
 void igmp_router_port_set(uint16_t pmask) __banked;
 uint8_t igmp_packet_handler(void) __banked;

@@ -537,6 +537,37 @@ int main(int argc, char **argv)
 	link_up = 0x3ff;
 	lag_members[2] = 0;
 
+	/* Ageing: a report's port leaves its group no sooner than igmp_age s
+	 * after the last report, and within a second after that. The mock finds
+	 * no entry, so a leave shows as the search for the group (a table write) */
+	igmp_enable();
+	igmp_age = 4;
+	CLR(); build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	tbl_writes = 0;
+	for (int i = 0; i < 4; i++)
+		igmp_second();
+	CHECK(tbl_writes == 0, "ageing: still a member after 4 s");
+	CLR(); igmp_second();
+	CHECK(tbl_writes == 1 && DIP_OK(grp), "ageing: left by 5 s");
+	for (int i = 0; i < 8; i++)
+		igmp_second();
+	CHECK(tbl_writes == 1, "ageing: and once only");
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	igmp_second(); igmp_second(); igmp_second();
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	tbl_writes = 0;
+	igmp_second(); igmp_second(); igmp_second(); igmp_second();
+	CHECK(tbl_writes == 0, "ageing: a report starts the timer again");
+	igmp_second();
+	CHECK(tbl_writes == 1, "ageing: left by 5 s after that report");
+	build(2, grp, IGMP_V2_LEAVE, grp); igmp_packet_handler();
+	build(2, all_hosts, IGMP_V2_REPORT, all_hosts); igmp_packet_handler();
+	tbl_writes = 0;
+	for (int i = 0; i < 8; i++)
+		igmp_second();
+	CHECK(tbl_writes == 0, "ageing: nothing after a leave, nor for 224.0.0.x");
+	igmp_age = 260;
+
 	if (fails) {
 		printf("test_igmp: %d FAILED\n", fails);
 		return 1;

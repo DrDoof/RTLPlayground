@@ -113,6 +113,11 @@ For testing the following commands are provided on the serial console:
 
 > igmp show
   Shows information on IGMP
+
+> igmp age <seconds>
+  How long a membership lasts without a report: the group membership interval, 260 s by
+  default (RFC 2236: twice the query interval of 125 s, plus a response time of 10 s). A
+  querier's queries refresh it. 1-3600 s; a membership ends within a second after it.
 ```
 
 ## LAG configuration via the Web Interface
