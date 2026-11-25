@@ -64,6 +64,11 @@ struct igmp_member {
 static __xdata struct igmp_member igmp_members[IGMP_GROUPS];
 __xdata uint16_t igmp_age = 260;	// igmp age <s>
 
+/* A querier port stays one for igmp_router_age s after its last query (RFC
+ * 2236 8.5, the other querier present interval), then it is forgotten */
+static __xdata uint16_t igmp_rtimer[MACHINE_MAX_PORT + 1];
+__xdata uint16_t igmp_router_age = 255;	// igmp router-age <s>
+
 #ifdef IPMC_USES_L3MC
 struct ipmc_table_entry {
 	uint8_t sip[4];
@@ -149,6 +154,7 @@ void igmp_setup(void) __banked
 	igmpEnabled = 0;
 	igmp_rports = 0;
 	memset(igmp_members, 0, sizeof(igmp_members));
+	memset(igmp_rtimer, 0, sizeof(igmp_rtimer));
 	// For now, forward all unkown IP-MC pkts (2 bits per port. 00: flood via floodmask, 01: drop, 10: trap, 11: to rport)
 	REG_SET(RTL837X_IPV4_PORT_MC_LM_ACT, LOOKUP_MISS_FLOOD);
 	REG_SET(RTL837X_IPV6_PORT_MC_LM_ACT, LOOKUP_MISS_FLOOD);
@@ -199,6 +205,7 @@ void igmp_enable(void) __banked
 	igmpEnabled = 1;
 	igmp_rports = 0;
 	memset(igmp_members, 0, sizeof(igmp_members));
+	memset(igmp_rtimer, 0, sizeof(igmp_rtimer));
 	// Configure trapping of unhandled IGMP protocol packets to CPU
 	REG_SET(RTL837X_IGMP_TRAP_CFG, IGMP_CPU_PORT | IGMP_TRAP_PRIORITY);
 
@@ -445,13 +452,19 @@ static void igmp_heard(void)
 }
 
 
-/* Once a second while IGMP is on: the timers count down, and a port whose
- * timer ends leaves its group */
+/* Once a second while IGMP is on: the timers count down; a querier port
+ * whose timer ends is one no more, a port whose membership's ends leaves
+ * its group */
 void igmp_second(void) __banked
 {
 	__xdata struct igmp_member *m;
 	__xdata uint8_t used;
 
+	for (igmp_port = 0; igmp_port <= MACHINE_MAX_PORT; igmp_port++)
+		if (igmp_rtimer[igmp_port] && !--igmp_rtimer[igmp_port] && (igmp_rports & PORT_BIT(igmp_port))) {
+			igmp_rports &= ~PORT_BIT(igmp_port);
+			igmp_filter();
+		}
 	igmp_join = 0;
 	for (m = igmp_members; m < igmp_members + IGMP_GROUPS; m++) {
 		if (!m->gaddr[0])
@@ -622,6 +635,9 @@ uint8_t igmp_packet_handler(void) __banked
 	if (igmp_query) {
 		lag = port_lag_of(port);
 		m = (lag == PORT_LAG_NONE ? PORT_BIT(port) : port_lag_members_get(lag)) & port_link_mask();
+		for (igmp_port = 0; igmp_port <= MACHINE_MAX_PORT; igmp_port++)
+			if (m & PORT_BIT(igmp_port))
+				igmp_rtimer[igmp_port] = igmp_router_age + 1;	// a second more: never early
 		if (m & ~igmp_rports) {
 			igmp_rports |= m;
 			igmp_filter();

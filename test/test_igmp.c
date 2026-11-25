@@ -568,6 +568,27 @@ int main(int argc, char **argv)
 	CHECK(tbl_writes == 0, "ageing: nothing after a leave, nor for 224.0.0.x");
 	igmp_age = 260;
 
+	/* A querier port ages out igmp_router_age s after its last query, and
+	 * with none left unknown groups flood again */
+	igmp_enable();
+	igmp_router_age = 4;
+	build(8, all_hosts, IGMP_QUERY, none); igmp_packet_handler();
+	CHECK(lm_act == LOOKUP_MISS_DROP_9, "router age: a querier, unknown groups dropped");
+	for (int i = 0; i < 4; i++)
+		igmp_second();
+	CHECK(lm_act == LOOKUP_MISS_DROP_9, "router age: still a querier port after 4 s");
+	igmp_second();
+	CHECK(lm_act == LOOKUP_MISS_FLOOD, "router age: forgotten by 5 s, unknown groups flood");
+	build(2, grp, IGMP_V2_REPORT, grp);
+	CHECK(igmp_packet_handler() == 1 && ((struct wire_out *)&uip_buf[RTL_FRAME_DESC_SIZE])->rtl_tag.pmask
+	      == HTONS(PMASK_9 & ~PORT_BIT(2)), "router age: a report floods again");
+	build(8, all_hosts, IGMP_QUERY, none); igmp_packet_handler();
+	igmp_second(); igmp_second(); igmp_second();
+	build(8, all_hosts, IGMP_QUERY, none); igmp_packet_handler();
+	igmp_second(); igmp_second(); igmp_second(); igmp_second();
+	CHECK(lm_act == LOOKUP_MISS_DROP_9, "router age: each query starts it again");
+	igmp_router_age = 255;
+
 	if (fails) {
 		printf("test_igmp: %d FAILED\n", fails);
 		return 1;

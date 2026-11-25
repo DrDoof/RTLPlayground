@@ -2456,6 +2456,7 @@ var CONF_CMDS = [
     /^stp\s+(port\s+\d+|lag\s+[1-4])\s+p2p\s+(auto|on|off)$/,
     /^igmp\s+(on|off)$/,
     /^igmp\s+age\s+\d+$/,
+    /^igmp\s+router-age\s+\d+$/,
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,

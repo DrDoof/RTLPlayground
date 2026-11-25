@@ -16,6 +16,7 @@
 #define IGMP_V3_ALLOW_NEW	5
 
 extern __xdata uint16_t igmp_age;
+extern __xdata uint16_t igmp_router_age;
 
 void igmp_setup(void) __banked;
 void igmp_second(void) __banked;

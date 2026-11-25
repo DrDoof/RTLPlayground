@@ -118,6 +118,11 @@ For testing the following commands are provided on the serial console:
   How long a membership lasts without a report: the group membership interval, 260 s by
   default (RFC 2236: twice the query interval of 125 s, plus a response time of 10 s). A
   querier's queries refresh it. 1-3600 s; a membership ends within a second after it.
+
+> igmp router-age <seconds>
+  How long a port a query came in on stays a querier port without another query: the other
+  querier present interval, 255 s by default (RFC 2236). When the last one is forgotten,
+  unknown groups are flooded again, as before any query. 1-3600 s.
 ```
 
 ## LAG configuration via the Web Interface
