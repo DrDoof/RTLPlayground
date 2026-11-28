@@ -3399,12 +3399,13 @@ $("stpbapply").addEventListener("click", function() {
     if (prio !== String(s.prio)) cmds.push("stp prio " + prio);
     if ($("stppcs").value !== s.pcs) cmds.push("stp pathcost " + $("stppcs").value);
     if ($("stpbh").value !== s.bh) cmds.push("stp bpdu " + $("stpbh").value);
-    [
-        ["stphello", "hello"],
-        ["stpmaxage", "maxage"],
-        ["stpfwd", "fwd"],
-        ["stptxhold", "txhold"]
-    ].forEach(function(f) {
+    var seq = [
+        ["stpmaxage", "maxage"]
+    ];
+    seq[+$("stpfwd").value > s.fwd ? "unshift" : "push"](["stpfwd", "fwd"]);
+    seq[+$("stphello").value < s.hello ? "unshift" : "push"](["stphello", "hello"]);
+    seq.push(["stptxhold", "txhold"]);
+    seq.forEach(function(f) {
         var v = $(f[0]).value;
         if (String(v) !== String(s[f[1]])) cmds.push("stp " + f[1] + " " + v);
     });
