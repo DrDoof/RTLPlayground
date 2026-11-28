@@ -143,6 +143,28 @@ static void test_history_keeps_typed_line(void) {
     CHECK(t_strcmp((char *)cmd_buffer, "abc") == 0, "two up and two down give the typed line back");
 }
 
+static void history_wrapped(void) {
+    static const char newest[] = "\none\ntwo\n";
+    for (uint16_t i = 0; i < CMD_HISTORY_SIZE; i++)
+        cmd_history[i] = (i & 7) == 7 ? '\n' : 'x';
+    for (uint8_t i = 0; i < sizeof(newest) - 1; i++)
+        cmd_history[99 + i] = newest[i];
+    cmd_history_ptr = 99 + sizeof(newest) - 1;
+}
+
+static void test_history_down_past_newest(void) {
+    printf("[test] cursor-down past the newest entry of a full history\n");
+    env_reset();
+    history_wrapped();
+    feed("abc");
+    feed("\033[A");
+    CHECK(cmd_line_len == 3 && cmd_buffer[0] == 't' && cmd_buffer[1] == 'w' && cmd_buffer[2] == 'o',
+          "cursor-up shows the newest entry");
+    feed("\033[B");
+    feed("\n");
+    CHECK(t_strcmp((char *)cmd_buffer, "abc") == 0, "cursor-down gives the typed line back");
+}
+
 int main(void) {
     printf("== cmd_editor host tests ==\n");
     test_basic_line();
@@ -160,6 +182,7 @@ int main(void) {
     test_full_line_no_overflow();
     test_second_line_waits();
     test_history_keeps_typed_line();
+    test_history_down_past_newest();
     printf("\n%d checks, %d failed\n", tests_run, tests_failed);
     return tests_failed ? 1 : 0;
 }

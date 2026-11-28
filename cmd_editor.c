@@ -148,7 +148,7 @@ void cmd_edit(void) __banked
 						p = (p + 1) & CMD_HISTORY_MASK;
 					}
 					p = (p + 1) & CMD_HISTORY_MASK;
-					while (cmd_history[p] && cmd_history[p] != '\n') {
+					while (p != cmd_history_ptr && cmd_history[p] && cmd_history[p] != '\n') {
 						cmd_buffer[i] = cmd_history[p];
 						write_char(cmd_buffer[i++]);
 						p = (p + 1) & CMD_HISTORY_MASK;
