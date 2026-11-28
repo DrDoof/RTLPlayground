@@ -22,6 +22,7 @@ void syslog_init(void) __banked
 	state.writeptr = 0;
 	state.readptr = 0;
 	state.line_available = 0;
+	state.retry.interval = 0;
 	state.server_ip[0] = 0; state.server_ip[1] = 0; state.server_ip[2] = 0; state.server_ip[3] = 0;// Default to 0.0.0.0
 	state.server_port = SYSLOG_PORT_DEFAULT;
 }
@@ -60,7 +61,7 @@ void syslog_stop(void) __banked
 void syslog_callback(uint16_t lport) __banked
 {
 	uint16_t syslog_hdr;
-	if (!state.syslog_conn || lport != state.syslog_conn->lport)
+	if (!state.syslog_conn || lport != state.syslog_conn->lport || !timer_expired(&state.retry))
 		return;
 
 	if ((state.readptr != state.writeptr) && state.line_available)
@@ -119,7 +120,18 @@ void syslog_callback(uint16_t lport) __banked
 		}
 
 		uip_udp_send(log_size + syslog_hdr);
+		state.sentptr = state.readptr;
 		state.readptr = state.writeptr;
 		state.line_available = 0;
+		state.retry.interval = 0;
 	}
+}
+
+void syslog_unsent(void) __banked
+{
+	if (!state.syslog_conn || uip_udp_conn->lport != state.syslog_conn->lport)
+		return;
+	state.readptr = state.sentptr;
+	state.line_available = 1;
+	timer_set(&state.retry, SYS_TICK_HZ);
 }

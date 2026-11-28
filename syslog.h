@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "timer.h"
 
 #define LOGBUF_SIZE 512
 
@@ -13,9 +14,11 @@ struct syslog_state {
     uint8_t line_available;
     uint16_t writeptr ;
     uint16_t readptr;
+    uint16_t sentptr;
     uint8_t server_ip[4];
     uint16_t server_port;
 
+    struct timer retry;
     struct uip_udp_conn *syslog_conn;
 };
 
@@ -26,5 +29,6 @@ void syslog_init(void) __banked;
 void syslog_start(void) __banked;
 void syslog_stop(void) __banked;
 void syslog_callback(uint16_t lport) __banked;
+void syslog_unsent(void) __banked;
 
 #endif

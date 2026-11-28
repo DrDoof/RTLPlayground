@@ -1030,6 +1030,8 @@ void handle_tx(void)
 		uip_udp_periodic(i);
 		if(uip_len > 0) {
 			uip_arp_out();
+			if (FRAME_ETHERTYPE == HTONS(UIP_ETHTYPE_ARP))
+				syslog_unsent();
 			tcpip_output();
 		}
 	}
