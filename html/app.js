@@ -359,6 +359,7 @@ var LANG = {
         cw_verify_fail: "Verification failed: flash content differs from what was sent. Command log NOT cleared.",
         cw_saved: "Startup configuration saved and verified",
         cw_collect: "Collecting running changes...",
+        cw_lost: "The switch keeps the last 2 KB of commands and older ones have been overwritten. Changes made before them are not in this configuration: check it before writing.",
         t_applied: "Applied: {c}",
         t_cmds: "{n} command(s) applied",
         t_rejected: "command rejected: {c}",
@@ -5189,7 +5190,7 @@ function mergeConf(base, texts) {
     return conf;
 }
 
-function writeConfig(txt, title, fromLog) {
+function writeConfig(txt, title, fromLog, lost) {
     var info = h("p", {
             class: "small mut"
         }),
@@ -5228,7 +5229,13 @@ function writeConfig(txt, title, fromLog) {
     }
     ed.addEventListener("input", refresh);
     refresh();
-    modal(title, h("div", null, [info, warn, ed]), [h("button", {
+    var kids = [info, warn, ed];
+    if (lost) kids.unshift(h("p", {
+        class: "small",
+        style: "color:var(--warn)",
+        text: t("cw_lost")
+    }));
+    modal(title, h("div", null, kids), [h("button", {
         class: "ctl",
         text: t("c_cancel"),
         onclick: closeModal
@@ -5283,7 +5290,7 @@ $("saveBtn").addEventListener("click", function() {
             return l.trim().replace(/\s+/g, " ")
         }).filter(Boolean);
         var merged = mergeConf(cur, [r[1].replace(/\0[\s\S]*$/, "")]);
-        writeConfig(merged.join("\n"), t("cw_save_title"), true);
+        writeConfig(merged.join("\n"), t("cw_save_title"), true, r[1].charAt(0) === "\n");
     }).catch(function(e) {
         toast(e.message || String(e), "err")
     });
