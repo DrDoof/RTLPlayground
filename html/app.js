@@ -5165,6 +5165,13 @@ function mergeConf(base, texts) {
                 conf.push(line);
                 return;
             }
+            if ((m = line.match(/^vlan (\d{1,4})((?: \d+t?)*)$/))) {
+                var named = new RegExp("^vlan " + m[1] + " (?!mgmt$|d$)([a-zA-Z]\\w*)");
+                conf.forEach(function(c) {
+                    var cm = c.match(named);
+                    if (cm) line = "vlan " + m[1] + " " + cm[1] + m[2];
+                });
+            }
             for (var i = 0; i < CONF_TOGGLE.length; i++) {
                 if ((m = line.match(CONF_TOGGLE[i]))) {
                     drop(new RegExp("^" + m[1] + " (on|off)$"));
