@@ -67,6 +67,14 @@ __xdata uint16_t igmp_age = 260;	// igmp age <s>
 /* A querier port stays one for igmp_router_age s after its last query (RFC
  * 2236 8.5, the other querier present interval), then it is forgotten */
 static __xdata uint16_t igmp_rtimer[MACHINE_MAX_PORT + 1];
+
+/* A port a query went out of within igmp_age s: its members are being asked,
+ * so a silent one has gone and may age out. On a port no query reaches (no
+ * querier, a quiet one, another VLAN's) the memberships don't age: nobody
+ * asks its hosts, and a group aged out there would be dropped as unknown
+ * once a querier is known. It lapses before any of its memberships could
+ * (those are set a second longer, by a report after the query). */
+static __xdata uint16_t igmp_qtimer[MACHINE_MAX_PORT + 1];
 __xdata uint16_t igmp_router_age = 255;	// igmp router-age <s>
 
 #ifdef IPMC_USES_L3MC
@@ -153,8 +161,8 @@ void igmp_setup(void) __banked
 	print_string("igmp_setup called\n");
 	igmpEnabled = 0;
 	igmp_rports = 0;
-	memset(igmp_members, 0, sizeof(igmp_members));
-	memset(igmp_rtimer, 0, sizeof(igmp_rtimer));
+	memset(igmp_rtimer, 0, sizeof(igmp_rtimer));	// the groups' timers stay with their entries
+	memset(igmp_qtimer, 0, sizeof(igmp_qtimer));
 	// For now, forward all unkown IP-MC pkts (2 bits per port. 00: flood via floodmask, 01: drop, 10: trap, 11: to rport)
 	REG_SET(RTL837X_IPV4_PORT_MC_LM_ACT, LOOKUP_MISS_FLOOD);
 	REG_SET(RTL837X_IPV6_PORT_MC_LM_ACT, LOOKUP_MISS_FLOOD);
@@ -204,8 +212,8 @@ void igmp_enable(void) __banked
 	print_string("igmp_enable called\n");
 	igmpEnabled = 1;
 	igmp_rports = 0;
-	memset(igmp_members, 0, sizeof(igmp_members));
-	memset(igmp_rtimer, 0, sizeof(igmp_rtimer));
+	memset(igmp_rtimer, 0, sizeof(igmp_rtimer));	// the groups' timers stay with their entries
+	memset(igmp_qtimer, 0, sizeof(igmp_qtimer));
 	// Configure trapping of unhandled IGMP protocol packets to CPU
 	REG_SET(RTL837X_IGMP_TRAP_CFG, IGMP_CPU_PORT | IGMP_TRAP_PRIORITY);
 
@@ -375,6 +383,9 @@ static void igmp_learn(void)
 			do {
 				reg_read_m(RTL837X_TBL_CTRL);
 			} while (sfr_data[3] & 0x1);
+			reg_read_m(RTL837x_TBL_DATA_0);
+			sfr_data[1] &= ~0x04;	// the clear flag off again: a table walk after it reads it (#908)
+			reg_write_m(RTL837x_TBL_DATA_0);
 			return;
 		}
 	}
@@ -460,11 +471,14 @@ void igmp_second(void) __banked
 	__xdata struct igmp_member *m;
 	__xdata uint8_t used;
 
-	for (igmp_port = 0; igmp_port <= MACHINE_MAX_PORT; igmp_port++)
+	for (igmp_port = 0; igmp_port <= MACHINE_MAX_PORT; igmp_port++) {
+		if (igmp_qtimer[igmp_port])
+			igmp_qtimer[igmp_port]--;
 		if (igmp_rtimer[igmp_port] && !--igmp_rtimer[igmp_port] && (igmp_rports & PORT_BIT(igmp_port))) {
 			igmp_rports &= ~PORT_BIT(igmp_port);
 			igmp_filter();
 		}
+	}
 	igmp_join = 0;
 	for (m = igmp_members; m < igmp_members + IGMP_GROUPS; m++) {
 		if (!m->gaddr[0])
@@ -473,6 +487,10 @@ void igmp_second(void) __banked
 		for (igmp_port = 0; igmp_port <= MACHINE_MAX_PORT; igmp_port++) {
 			if (!m->age[igmp_port])
 				continue;
+			if (!igmp_qtimer[igmp_port]) {	// nobody asks this port's hosts: kept
+				used = 1;
+				continue;
+			}
 			if (--m->age[igmp_port]) {
 				used = 1;
 				continue;
@@ -567,6 +585,10 @@ static void igmp_forward(void)
 	}
 	if (igmp_report && (igmp_rports & igmp_vmask))
 		pmask &= igmp_rports;
+	if (igmp_query)			// before the LAG's one copy: every member was asked
+		for (i = 0; i <= MACHINE_MAX_PORT; i++)
+			if (pmask & PORT_BIT(i))
+				igmp_qtimer[i] = igmp_age;
 	for (lag = 0; lag < 4; lag++) {
 		m = port_lag_members_get(lag);
 		i = m & pmask;

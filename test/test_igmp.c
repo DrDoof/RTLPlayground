@@ -29,12 +29,30 @@ void print_sfr_data(void) { }
 static int tbl_writes;
 static uint8_t cap_b[4], cap_c[4];
 static uint32_t lm_act;
-void reg_read_m(uint16_t reg) { (void)reg; memset(sfr_data, 0, sizeof(sfr_data)); }
-void reg_write_m(uint16_t reg) { (void)reg; }
+/* mock_found: the table finds the group at index 0x123 with port 2 in it,
+ * and TBL_DATA_0 keeps what is written to it (else every read is 0);
+ * deletes: table commands issued with its clear-entry flag (byte 1, 0x04) set */
+static int mock_found, deletes;
+static uint8_t tbl_data0[4];
+void reg_read_m(uint16_t reg)
+{
+	memset(sfr_data, 0, sizeof(sfr_data));
+	if (mock_found && reg == RTL837x_TBL_DATA_0) {
+		memcpy(sfr_data, tbl_data0, 4);
+		sfr_data[2] = 0x10 | 0x01;
+		sfr_data[3] = 0x23;
+	}
+	if (mock_found && reg == RTL837x_L2_DATA_OUT_C)
+		sfr_data[3] = PORT_BIT(2) >> 2;
+}
+void reg_write_m(uint16_t reg) { if (reg == RTL837x_TBL_DATA_0) memcpy(tbl_data0, sfr_data, 4); }
 void reg_write(uint16_t reg)
 {
-	if (reg == RTL837X_TBL_CTRL)
+	if (reg == RTL837X_TBL_CTRL) {
 		tbl_writes++;
+		if (tbl_data0[1] & 0x04)
+			deletes++;
+	}
 	if (reg == RTL837X_IPV4_PORT_MC_LM_ACT)
 		lm_act = ((uint32_t)SFR_DATA_24 << 24) | ((uint32_t)SFR_DATA_16 << 16) | ((uint32_t)SFR_DATA_8 << 8) | SFR_DATA_0;
 	if (reg == RTL837x_TBL_DATA_IN_B) {
@@ -538,34 +556,93 @@ int main(int argc, char **argv)
 	lag_members[2] = 0;
 
 	/* Ageing: a report's port leaves its group no sooner than igmp_age s
-	 * after the last report, and within a second after that. The mock finds
-	 * no entry, so a leave shows as the search for the group (a table write) */
+	 * after the last report, and within a second after that, while queries
+	 * go out of the port (QUERY: the querier on port 8, every 2 s in
+	 * SECONDS). The mock finds no entry, so a leave shows as the search for
+	 * the group (a table write) */
+#define QUERY() do { build(8, all_hosts, IGMP_QUERY, none); igmp_packet_handler(); } while (0)
+#define SECONDS(n) for (int s_ = 0; s_ < (n); s_++) { if (!(s_ % 2)) QUERY(); igmp_second(); }
 	igmp_enable();
 	igmp_age = 4;
+	QUERY();
 	CLR(); build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
 	tbl_writes = 0;
-	for (int i = 0; i < 4; i++)
-		igmp_second();
+	SECONDS(4);
 	CHECK(tbl_writes == 0, "ageing: still a member after 4 s");
-	CLR(); igmp_second();
+	CLR(); SECONDS(1);
 	CHECK(tbl_writes == 1 && DIP_OK(grp), "ageing: left by 5 s");
-	for (int i = 0; i < 8; i++)
-		igmp_second();
+	SECONDS(8);
 	CHECK(tbl_writes == 1, "ageing: and once only");
 	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
-	igmp_second(); igmp_second(); igmp_second();
+	SECONDS(3);
 	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
 	tbl_writes = 0;
-	igmp_second(); igmp_second(); igmp_second(); igmp_second();
+	SECONDS(4);
 	CHECK(tbl_writes == 0, "ageing: a report starts the timer again");
-	igmp_second();
+	SECONDS(1);
 	CHECK(tbl_writes == 1, "ageing: left by 5 s after that report");
 	build(2, grp, IGMP_V2_LEAVE, grp); igmp_packet_handler();
 	build(2, all_hosts, IGMP_V2_REPORT, all_hosts); igmp_packet_handler();
 	tbl_writes = 0;
-	for (int i = 0; i < 8; i++)
-		igmp_second();
+	SECONDS(8);
 	CHECK(tbl_writes == 0, "ageing: nothing after a leave, nor for 224.0.0.x");
+
+	/* Nobody asks a port's hosts, its memberships don't age: a group aged
+	 * out would be dropped as unknown once a querier is known */
+	igmp_enable();
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	tbl_writes = 0;
+	for (int i = 0; i < 20; i++)
+		igmp_second();
+	CHECK(tbl_writes == 0, "ageing: no querier, the membership is kept");
+	QUERY();
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	tbl_writes = 0;
+	for (int i = 0; i < 20; i++)
+		igmp_second();
+	CHECK(tbl_writes == 0, "ageing: the querier gone quiet, the membership is kept");
+	igmp_enable();
+	build_tagged(8, 30, all_hosts, IGMP_QUERY, none); igmp_packet_handler();	/* VLAN 30: not port 2's */
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	tbl_writes = 0;
+	for (int i = 0; i < 20; i++) {
+		if (!(i % 2)) {
+			build_tagged(8, 30, all_hosts, IGMP_QUERY, none); igmp_packet_handler();
+		}
+		igmp_second();
+	}
+	CHECK(tbl_writes == 0, "ageing: queries in another VLAN only, the membership is kept");
+
+	/* igmp on again: the memberships keep their timers, as the table keeps
+	 * the entries */
+	igmp_enable();
+	QUERY();
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	SECONDS(2);
+	igmp_enable();
+	tbl_writes = 0;
+	SECONDS(8);
+	CHECK(tbl_writes == 1, "ageing: a second igmp on keeps the membership, and it ages out");
+
+	/* The delete from the tick leaves the clear-entry flag off (#908) */
+	igmp_enable();
+	QUERY();
+	build(2, grp, IGMP_V2_REPORT, grp); igmp_packet_handler();
+	mock_found = 1;
+	deletes = 0;
+	{
+		int flag = -1;
+		for (int i = 0; i < 8 && flag < 0; i++) {
+			if (!(i % 2))
+				QUERY();
+			igmp_second();
+			if (deletes)		/* the second it was deleted in: what a walk would find */
+				flag = tbl_data0[1] & 0x04;
+		}
+		CHECK(deletes == 1 && flag == 0, "ageing: the delete leaves the clear flag off for the table walks");
+	}
+	mock_found = 0;
+	memset(tbl_data0, 0, 4);
 	igmp_age = 260;
 
 	/* A querier port ages out igmp_router_age s after its last query, and

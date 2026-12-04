@@ -118,6 +118,12 @@ For testing the following commands are provided on the serial console:
   How long a membership lasts without a report: the group membership interval, 260 s by
   default (RFC 2236: twice the query interval of 125 s, plus a response time of 10 s). A
   querier's queries refresh it. 1-3600 s; a membership ends within a second after it.
+  Only memberships on a port a query went out of within that time age: where nobody asks the
+  hosts (no querier yet, a querier gone quiet, one in another VLAN) they stay, as without
+  ageing, since a group aged out there would be dropped as unknown once a querier is known.
+  Up to 32 groups are aged; a group learned while all 32 are taken is not, until a report for
+  it finds one free. Memberships keep their timers across igmp off and on, as the table keeps
+  the entries.
 
 > igmp router-age <seconds>
   How long a port a query came in on stays a querier port without another query: the other

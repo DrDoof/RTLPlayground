@@ -2000,10 +2000,10 @@ void cmd_parser(void) __banked
 				igmp_setup();
 			else if (cmd_compare(1, "show"))
 				igmp_show();
-			else if (cmd_compare(1, "age") && atoi_short(cmd_words_b[2])
+			else if (cmd_compare(1, "age") && cmd_words_len == 3 && atoi_short(cmd_words_b[2])
 				 && atoi_results_short && atoi_results_short <= 3600)
 				igmp_age = atoi_results_short;
-			else if (cmd_compare(1, "router-age") && atoi_short(cmd_words_b[2])
+			else if (cmd_compare(1, "router-age") && cmd_words_len == 3 && atoi_short(cmd_words_b[2])
 				 && atoi_results_short && atoi_results_short <= 3600)
 				igmp_router_age = atoi_results_short;
 			else {
