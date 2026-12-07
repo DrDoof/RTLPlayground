@@ -188,6 +188,8 @@ void rtl837x_init(void) __banked
 		if (machine.log_to_phys_port[i] != NOP)
 			// Bit 6 (0x40) enables replacement of the RTL-VLAN tag with an 802.1Q VLAN tag
 			REG_SET(reg, 0xf77);
+		else
+			reg_bit_set(RTL837X_REG_MAC_FORCE_MODE + (i << 2), 0);
 		reg += 0x100;
 	}
 	REG_SET(reg, 0xf77);
