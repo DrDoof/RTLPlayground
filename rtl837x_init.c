@@ -224,6 +224,9 @@ void rtl837x_init(void) __banked
 		phy_mask |= 0x08;
 	if (machine.sds_settings[1].usage == SDS_EPHY)
 		phy_mask |= 0x100;
+	for (char i = 0; i <= MACHINE_MAX_PORT; i++)
+		if (machine.log_to_phys_port[i] == NOP)
+			phy_mask &= ~(1 << i);
 	phy_write_mask(phy_mask, PHY_MMD31, 0xa610, 0x2058);
 
 	// Enables MAC access, SMI_GLB_CTRL
