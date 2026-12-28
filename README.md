@@ -71,7 +71,10 @@ assembler drops the top byte of a `__sfr32` address list; it is proposed upstrea
 directory, after a parallel build of the toolchain failed with that directory missing; SDCC
 trunk no longer has that makefile. The fifth patch is for [#4366](https://sourceforge.net/p/sdcc/bugs/4366/),
 where a parallel build of the toolchain can fail on a missing `bfd.h`; its fix is in SDCC
-trunk since r17587. To use an SDCC you installed yourself instead, run `make CC=sdcc ...`.
+trunk since r17587. The sixth patch is for [#4450](https://sourceforge.net/p/sdcc/bugs/4450/),
+where the code SDCC generates depends on the compiler SDCC itself was built with; it pins the
+order in which operands are evaluated to the one gcc on x86-64 picks, which is what CI builds
+with. To use an SDCC you installed yourself instead, run `make CC=sdcc ...`.
 
 <details>
 <summary>If using Docker (click to expand)</summary>

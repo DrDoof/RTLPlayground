@@ -1,0 +1,251 @@
+https://sourceforge.net/p/sdcc/bugs/4450/
+
+ast2iCode() turns both operands of most binary operators into rvalues inside
+one argument list. That step can emit code, and C does not say which argument
+is evaluated first, so the code SDCC generates depends on the compiler SDCC
+itself was built with: gcc on x86-64 takes the right operand first, clang and
+gcc on aarch64 take the left one.
+
+Evaluate the operands in separate statements, right operand first, which is
+what an SDCC built with gcc on x86-64 already does.
+
+Index: src/SDCCicode.c
+===================================================================
+--- src/SDCCicode.c
++++ src/SDCCicode.c
+@@ -4693,41 +4693,58 @@
+ 
+     case '|':                  /* bitwise or & xor */
+     case '^':
+-      return geniCodeBitwise (geniCodeRValue (left, FALSE), geniCodeRValue (right, FALSE), tree->opval.op, tree->ftype);
++      right = geniCodeRValue (right, FALSE);
++      left = geniCodeRValue (left, FALSE);
++      return geniCodeBitwise (left, right, tree->opval.op, tree->ftype);
+ 
+     case '/':
+-      return geniCodeDivision (geniCodeRValue (left, FALSE),
+-                               geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype), false);
++      right = geniCodeRValue (right, FALSE);
++      left = geniCodeRValue (left, FALSE);
++      return geniCodeDivision (left, right, getResultTypeFromType (tree->ftype), false);
+ 
+     case '%':
+-      return geniCodeModulus (geniCodeRValue (left, FALSE), geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype));
++      right = geniCodeRValue (right, FALSE);
++      left = geniCodeRValue (left, FALSE);
++      return geniCodeModulus (left, right, getResultTypeFromType (tree->ftype));
+     case '*':
+       if (right)
+-        return geniCodeMultiply (geniCodeRValue (left, FALSE),
+-                                 geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype));
++        {
++          right = geniCodeRValue (right, FALSE);
++          left = geniCodeRValue (left, FALSE);
++          return geniCodeMultiply (left, right, getResultTypeFromType (tree->ftype));
++        }
+       else
+         return geniCodeDerefPtr (geniCodeRValue (left, FALSE), lvl);
+ 
+     case '-':
+       if (right)
+-        return geniCodeSubtract (geniCodeRValue (left, FALSE),
+-                                 geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype));
++        {
++          right = geniCodeRValue (right, FALSE);
++          left = geniCodeRValue (left, FALSE);
++          return geniCodeSubtract (left, right, getResultTypeFromType (tree->ftype));
++        }
+       else
+         return geniCodeUnaryMinus (geniCodeRValue (left, FALSE));
+ 
+     case '+':
+       if (right)
+-        return geniCodeAdd (geniCodeRValue (left, FALSE),
+-                            geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype), lvl);
++        {
++          right = geniCodeRValue (right, FALSE);
++          left = geniCodeRValue (left, FALSE);
++          return geniCodeAdd (left, right, getResultTypeFromType (tree->ftype), lvl);
++        }
+       else
+         return geniCodeRValue (left, FALSE);    /* unary '+' has no meaning */
+ 
+     case LEFT_OP:
+-      return geniCodeLeftShift (geniCodeRValue (left, FALSE),
+-                                geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype));
++      right = geniCodeRValue (right, FALSE);
++      left = geniCodeRValue (left, FALSE);
++      return geniCodeLeftShift (left, right, getResultTypeFromType (tree->ftype));
+ 
+     case RIGHT_OP:
+-      return geniCodeRightShift (geniCodeRValue (left, FALSE), geniCodeRValue (right, FALSE));
++      right = geniCodeRValue (right, FALSE);
++      left = geniCodeRValue (left, FALSE);
++      return geniCodeRightShift (left, right);
+     case CAST:
+ #if 0                           // this indeed needs a second thought
+       {
+@@ -4762,31 +4779,39 @@
+       }
+     case ROT:
+       {
+-        operand *op = geniCodeBinary (geniCodeRValue (left, false),
+-                                      geniCodeRValue (right, false),
+-                                      tree->opval.op, tree->ftype);
++        operand *op;
++
++        right = geniCodeRValue (right, false);
++        left = geniCodeRValue (left, false);
++        op = geniCodeBinary (left, right, tree->opval.op, tree->ftype);
+         return op;
+       }
+     case GETABIT:
+       {
+-        operand *op = geniCodeBinary (geniCodeRValue (left, FALSE),
+-                                      geniCodeRValue (right, FALSE),
+-                                      tree->opval.op, tree->ftype);
++        operand *op;
++
++        right = geniCodeRValue (right, FALSE);
++        left = geniCodeRValue (left, FALSE);
++        op = geniCodeBinary (left, right, tree->opval.op, tree->ftype);
+         return op;
+       }
+     case GETBYTE:
+       {
+-        operand *op = geniCodeBinary (geniCodeRValue (left, FALSE),
+-                                      geniCodeRValue (right, FALSE),
+-                                      tree->opval.op, tree->ftype);
++        operand *op;
++
++        right = geniCodeRValue (right, FALSE);
++        left = geniCodeRValue (left, FALSE);
++        op = geniCodeBinary (left, right, tree->opval.op, tree->ftype);
+         setOperandType (op, UCHARTYPE);
+         return op;
+       }
+     case GETWORD:
+       {
+-        operand *op = geniCodeBinary (geniCodeRValue (left, FALSE),
+-                                      geniCodeRValue (right, FALSE),
+-                                      tree->opval.op, tree->ftype);
++        operand *op;
++
++        right = geniCodeRValue (right, FALSE);
++        left = geniCodeRValue (left, FALSE);
++        op = geniCodeBinary (left, right, tree->opval.op, tree->ftype);
+         setOperandType (op, UINTTYPE);
+         return op;
+       }
+@@ -4831,23 +4856,30 @@
+         return geniCodeAssign (left, right, 0, 1);
+       }
+     case MUL_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeMultiply (geniCodeRValue (operandFromOperand (left),
+-                                                          FALSE),
+-                                          geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeMultiply (leftOp, right, getResultTypeFromType (tree->ftype)), 0, 1);
++      }
+ 
+     case DIV_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeDivision (geniCodeRValue (operandFromOperand (left), FALSE),
+-                                          geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype), false), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeDivision (leftOp, right, getResultTypeFromType (tree->ftype), false), 0, 1);
++      }
+     case MOD_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeModulus (geniCodeRValue (operandFromOperand (left),
+-                                                         FALSE),
+-                                         geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeModulus (leftOp, right, getResultTypeFromType (tree->ftype)), 0, 1);
++      }
+     case ADD_ASSIGN:
+       {
+         sym_link *rtype = operandType (right);
+@@ -4880,31 +4912,45 @@
+                                                             FALSE), right, getResultTypeFromType (tree->ftype)), 0, 1);
+       }
+     case LEFT_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeLeftShift (geniCodeRValue (operandFromOperand (left), FALSE),
+-                                           geniCodeRValue (right, FALSE), getResultTypeFromType (tree->ftype)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeLeftShift (leftOp, right, getResultTypeFromType (tree->ftype)), 0, 1);
++      }
+     case RIGHT_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeRightShift (geniCodeRValue (operandFromOperand (left), FALSE),
+-                                            geniCodeRValue (right, FALSE)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeRightShift (leftOp, right), 0, 1);
++      }
+     case AND_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeBitwise (geniCodeRValue (operandFromOperand (left),
+-                                                         FALSE),
+-                                         geniCodeRValue (right, FALSE), BITWISEAND, operandType (left)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeBitwise (leftOp, right, BITWISEAND, operandType (left)), 0, 1);
++      }
+     case XOR_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeBitwise (geniCodeRValue (operandFromOperand (left),
+-                                                         FALSE), geniCodeRValue (right, FALSE), '^', operandType (left)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeBitwise (leftOp, right, '^', operandType (left)), 0, 1);
++      }
+     case OR_ASSIGN:
+-      return
+-        geniCodeAssign (left,
+-                        geniCodeBitwise (geniCodeRValue (operandFromOperand (left), FALSE),
+-                                         geniCodeRValue (right, FALSE), '|', operandType (left)), 0, 1);
++      {
++        operand *leftOp;
++
++        right = geniCodeRValue (right, FALSE);
++        leftOp = geniCodeRValue (operandFromOperand (left), FALSE);
++        return geniCodeAssign (left, geniCodeBitwise (leftOp, right, '|', operandType (left)), 0, 1);
++      }
+     case ',':
+       return geniCodeRValue (right, FALSE);
+ 
