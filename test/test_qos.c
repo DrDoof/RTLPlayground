@@ -84,6 +84,18 @@ static void test_queue_ctrl(void)
 	check_u32("the strict queue gets a weight again", qos_queue_set(0, 0, 2), 1);
 	check_u32("then queue 7 takes a weight", qos_queue_set(0, 7, 4), 1);
 	check_u32("port 0 queue 7 weight", hw_reg_get(QUEUE_CTRL(0, 7)), 4);
+
+	qos_queue_set(1, 7, 3);
+	qos_queue_set(1, 5, SCHED_Q_STRICT);
+	qos_queue_set(1, 6, SCHED_Q_STRICT);
+	qos_queue_set(1, 5, 2);
+	check_u32("queue 7 stays strict while another queue is", hw_reg_get(QUEUE_CTRL(1, 7)), SCHED_Q_STRICT);
+	qos_queue_set(1, 6, 1);
+	check_u32("then gets back the weight it had", hw_reg_get(QUEUE_CTRL(1, 7)), 3);
+
+	qos_queue_set(2, 4, SCHED_Q_STRICT);
+	qos_queue_set(2, 4, 1);
+	check_u32("or the one it was reset to", hw_reg_get(QUEUE_CTRL(2, 7)), 0);
 }
 
 /* The identity table and equal weights have to read back as they are. */

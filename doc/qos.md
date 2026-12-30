@@ -57,7 +57,8 @@ weight from 1 to `QOS_WEIGHT_MAX` or `SCHED_Q_STRICT`. Queue 7 carries the LACP,
 and LLDP frames the switch sends itself, at the priority forced in their CPU tag, and
 a strict queue would starve it; so making any other queue strict makes queue 7 strict
 as well, and queue 7 refuses a weight while another queue of the port is strict,
-which the function reports by returning 0.
+which the function reports by returning 0. Once no other queue of the port is
+strict, queue 7 gets back the weight it had before, unless it was set itself.
 
 `qos_show()` prints whether the 802.1p source has a weight, the 802.1p table, and the
 weights of all queues of every port.
@@ -82,7 +83,8 @@ the others, and let the rest share the port in equal parts:
 This makes queue 7 of port 1 strict too: it carries the LACP, STP and LLDP frames of
 the switch, which a strict queue would otherwise starve until the aggregate or the
 spanning tree gives way. Of two strict queues the higher one is served first, and
-queue 7 takes no weight again until no other queue of the port is strict.
+queue 7 takes no weight again until no other queue of the port is strict. Then it
+gets back the weight it had, as it would after a restart.
 To give queue 2 of port 1 three times the share of the other queues instead:
 ```
 > qos queue 1 2 3

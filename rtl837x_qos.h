@@ -7,6 +7,7 @@
 #define QOS_PRIORITIES		8
 #define QOS_WEIGHT_MAX		127
 #define QOS_CTRL_QUEUE		7
+#define QOS_PORTS		10
 
 void qos_dot1q_set(uint8_t on) __banked;
 void qos_pcp_set(uint8_t pcp, uint8_t priority) __banked;
